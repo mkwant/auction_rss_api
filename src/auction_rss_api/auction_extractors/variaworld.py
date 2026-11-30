@@ -39,13 +39,13 @@ class Variaworld(AuctionExtractor):
             image = auction.select_one('div.overzichtfotobox_2')
             image_link = f"https://www.variaworld.nl{image.select_one('img')['src']}"
 
-            _artist_name = auction.select_one('div.koptekst').text.strip()
-            _item_name, _item_type = auction.select('div.tekst')
+            _artist_name, _item_name, _item_type = auction.select('div.tekst')
+            _artist_name = _artist_name.text.strip()
             _item_name = _item_name.text.strip()
             _item_type = _item_type.text.strip()
             _item_price = auction.select_one('span[class^="div_kleur_prijs_"]').text.strip()
 
-            title = f"{_artist_name} - '{_item_name}' ({_item_type})"
+            title = f"{_artist_name} - {_item_name} ({_item_type})"
             description = '\n'.join([_artist_name, _item_name, _item_type, _item_price])
             start_date = auction.select_one('div.overzicht_datum_ingebracht').text.strip().split('\n')[0]
             start_date = datetime.strptime(start_date, '%d-%m-%Y')
