@@ -40,6 +40,7 @@ from auction_rss_api.auction_extractors.houseofmythology import HouseOfMythology
 from auction_rss_api.auction_extractors.ideanow import IdeaNow
 from auction_rss_api.auction_extractors.imusic import Imusic
 from auction_rss_api.auction_extractors.infinitefog import InfiniteFog
+from auction_rss_api.auction_extractors.investables import Investables
 from auction_rss_api.auction_extractors.japanrecords import JapanRecords
 from auction_rss_api.auction_extractors.japanrecordvinyl import JapanRecordVinyl
 from auction_rss_api.auction_extractors.juno import Juno
@@ -328,6 +329,12 @@ def imusic_rss(search_term: str) -> RSSResponse:
 def infinitefog_rss(search_term: str) -> RSSResponse:
     site = InfiniteFog(search_term=search_term)
     return site.search()
+
+
+@router.get(path="/investables")
+async def investables_rss(search_term: str, browser: BrowserContext = Depends(get_browser)) -> RSSResponse:
+    site = Investables(search_term=search_term, browser=browser)
+    return await site.search()
 
 
 @router.get(path="/japanrecords_", include_in_schema=False)  # For backwards compatibility
