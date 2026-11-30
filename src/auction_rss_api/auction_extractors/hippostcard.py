@@ -48,7 +48,7 @@ _JS_TILE_IMAGES = """() => {
 class HipPostcard(AuctionExtractorAsync):
     @property
     def search_link(self) -> str:
-        return f"{BASE_URL}/search?keywords={quote_plus(self.search_term)}"
+        return f"{BASE_URL}/search?keywords={quote_plus(self.search_term)}&sort=started_desc"
 
     @property
     def site_desc(self) -> str:
