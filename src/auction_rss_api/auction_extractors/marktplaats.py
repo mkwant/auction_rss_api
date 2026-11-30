@@ -12,6 +12,7 @@ class Marktplaats(AuctionExtractor):
     search_term: str
     search_in_seller_name: bool = False
     disable_fuzzy_search: bool = True
+    warn_on_no_results: bool = True
     CURRENT_PAGE: int = 0
     LIMIT: int = 100
     DOMAIN: str = 'marktplaats.nl'

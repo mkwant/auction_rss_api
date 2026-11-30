@@ -221,10 +221,16 @@ def liveauctioneers_rss(search_term: str) -> RSSResponse:
 
 @router.get(path="/marktplaats")
 def marktplaats_rss(
-        search_term: str, search_in_seller_name: bool = False, disable_fuzzy_search: bool = True
+        search_term: str,
+        search_in_seller_name: bool = False,
+        disable_fuzzy_search: bool = True,
+        warn_on_no_results: bool = True,
 ) -> RSSResponse:
     site = Marktplaats(
-        search_term=search_term, search_in_seller_name=search_in_seller_name, disable_fuzzy_search=disable_fuzzy_search
+        search_term=search_term,
+        search_in_seller_name=search_in_seller_name,
+        disable_fuzzy_search=disable_fuzzy_search,
+        warn_on_no_results=warn_on_no_results,
     )
     return site.search()
 
