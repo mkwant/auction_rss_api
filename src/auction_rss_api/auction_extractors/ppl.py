@@ -1,15 +1,25 @@
 import asyncio
 import re
+from html import unescape
 from typing import List, Optional
 
 import httpx2
-from bs4 import BeautifulSoup
+from lxml import html as lhtml
+from lxml.etree import ParserError, XMLSyntaxError
 
 from auction_rss_api.models.auction import Auction
 from auction_rss_api.models.auctionextractor import AuctionExtractorAsync
 
 BASE = "https://repsearch.ppluk.com/ars/faces/pages/audioSearch.jspx"
 PAGE_SIZE = 15  # observed range: 0-14, then 15-29, etc.
+
+# Hard limits so a broad search can never run forever or starve the event loop.
+MAX_PAGES = 40  # 40 * 15 = 600 rows max per search
+TOTAL_TIMEOUT = 60  # seconds, for the whole search (including waiting for the lock)
+DEFAULT_CONCURRENCY = 3
+
+# Only one PPL search at a time: overlapping runs (e.g. RSS reader retries) would pile up.
+_ppl_lock = asyncio.Lock()
 
 _LOOPBACK_RE = re.compile(
     r"AdfLoopbackUtils\.runLoopback\(\s*\d+,\s*'_afrLoop',\s*'([^']*)',"
@@ -23,6 +33,10 @@ _PARTIAL_UPDATE_RE = re.compile(
     flags=re.DOTALL,  # noqa
 )
 
+# ViewState hidden input, attribute order independent.
+_VS_TAG_RE = re.compile(r'<input\b[^>]*\bname="javax\.faces\.ViewState"[^>]*>', re.IGNORECASE)
+_VALUE_ATTR_RE = re.compile(r'\bvalue="([^"]*)"')
+
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:152.0) Gecko/20100101 Firefox/152.0",
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -33,11 +47,38 @@ PplRows = list[dict[str, str]]
 PplRowHeader = list[str]
 
 
+def _has_class(name: str) -> str:
+    """XPath predicate matching a whole CSS class name."""
+    return f"contains(concat(' ', normalize-space(@class), ' '), ' {name} ')"
+
+
+_HEADER_XPATH = f'.//*[{_has_class("af_column_label-text")}]'
+_ROW_XPATH = f'.//tr[{_has_class("af_table_data-row")}]'
+
+
+def _text(el) -> str:
+    """Equivalent of BeautifulSoup's get_text(strip=True): strip each text node, join without separator."""
+    return "".join(t.strip() for t in el.itertext())
+
+
+def _find_view_state(html: str) -> Optional[str]:
+    """Fast regex lookup of the javax.faces.ViewState hidden field. No HTML parsing."""
+    tag = _VS_TAG_RE.search(html)
+    if tag:
+        value = _VALUE_ATTR_RE.search(tag.group(0))
+        if value:
+            return unescape(value.group(1))
+    return None
+
+
 def _extract_hidden_fields(html: str) -> dict:
-    """Pull ADF/JSF hidden state fields (ViewState, etc.) out of a full page."""
-    soup = BeautifulSoup(markup=html, features="lxml")
+    """Pull ADF/JSF hidden state fields out of a full page (fallback; uses lxml, not BeautifulSoup)."""
+    try:
+        root = lhtml.document_fromstring(html)
+    except (ParserError, XMLSyntaxError):
+        return {}
     fields = {}
-    for inp in soup.select("input[type=hidden]"):
+    for inp in root.xpath('//input[@type="hidden"]'):
         name = inp.get("name")
         if name:
             fields[str(name)] = inp.get("value", "")
@@ -46,17 +87,26 @@ def _extract_hidden_fields(html: str) -> dict:
 
 def _parse_results_and_headers(html: str) -> tuple[PplRows, PplRowHeader]:
     """Parse a #pt1:searchResultsTable element, whether it's a whole page
-    or just the fragment returned inside a partial-response update."""
-    soup = BeautifulSoup(markup=html, features="lxml")
-    table = soup.find(id="pt1:searchResultsTable")
-    if table is None:
+    or just the fragment returned inside a partial-response update.
+
+    CPU-bound: call via asyncio.to_thread from async code."""
+    if not html or "pt1:searchResultsTable" not in html:
+        return [], []
+    try:
+        root = lhtml.document_fromstring(html)
+    except (ParserError, XMLSyntaxError):
         return [], []
 
-    headers = [span.get_text(strip=True) for span in table.select(".af_column_label-text")]
+    tables = root.xpath('//*[@id="pt1:searchResultsTable"]')
+    if not tables:
+        return [], []
+    table = tables[0]
+
+    headers = [_text(el) for el in table.xpath(_HEADER_XPATH)]
 
     rows = []
-    for tr in table.select("tr.af_table_data-row"):
-        cells = [td.get_text(strip=True) for td in tr.find_all("td")]
+    for tr in table.xpath(_ROW_XPATH):
+        cells = [_text(td) for td in tr.xpath(".//td")]
         if not cells:
             continue
         rows.append(dict(zip(headers, cells)))
@@ -83,6 +133,9 @@ class PPLRepertoireClient:
     PPLRepertoireClient instances (i.e. separate searches/sessions) -- see
     `search_many()` below, or just run several `search_all()` calls under
     `asyncio.gather`.
+
+    All HTML parsing is CPU-bound and runs in a worker thread so it can't
+    block the event loop (and with it, Playwright and every other request).
     """
 
     def __init__(self) -> None:
@@ -140,9 +193,12 @@ class PPLRepertoireClient:
         self._update_state(resp.text)
 
     def _update_state(self, html: str) -> None:
-        fields = _extract_hidden_fields(html)
-        if "javax.faces.ViewState" in fields:
-            self.view_state = fields["javax.faces.ViewState"]
+        view_state = _find_view_state(html)
+        if view_state is None:
+            # Unexpected markup: fall back to a real parse.
+            view_state = _extract_hidden_fields(html).get("javax.faces.ViewState")
+        if view_state is not None:
+            self.view_state = view_state
 
     def _base_form_fields(self) -> dict:
         return {
@@ -173,8 +229,9 @@ class PPLRepertoireClient:
             url=BASE, data=data, headers={"Referer": BASE, "Origin": "https://repsearch.ppluk.com"}
         )
         resp.raise_for_status()
-        self._update_state(resp.text)
-        rows, headers = _parse_results_and_headers(resp.text)
+        text = resp.text
+        self._update_state(text)
+        rows, headers = await asyncio.to_thread(_parse_results_and_headers, text)
         if headers:
             self._headers_cache = headers
         self._current_range = (0, PAGE_SIZE - 1)
@@ -215,7 +272,9 @@ class PPLRepertoireClient:
         )
         resp.raise_for_status()
 
-        rows = self._handle_page_response(resp.text)
+        # Parsing is CPU-bound: keep it off the event loop. Safe to mutate self from the
+        # thread because requests within one client are strictly sequential.
+        rows = await asyncio.to_thread(self._handle_page_response, resp.text)
         self._current_range = (new_start, new_end)
         return rows
 
@@ -258,7 +317,8 @@ class PPLRepertoireClient:
 
     async def search_all(self, artist: str = "", title: str = "", isrc: str = "") -> PplRows:
         """
-        Search and keep paginating until a short/empty page comes back.
+        Search and keep paginating until a short/empty page comes back
+        (or MAX_PAGES is reached).
 
         Pages are awaited sequentially -- and must be, since each page
         request depends on the ViewState token returned by the previous
@@ -269,11 +329,13 @@ class PPLRepertoireClient:
         """
         rows = await self.search(artist=artist, title=title, isrc=isrc)
         all_rows = list(rows)
-        while len(rows) == PAGE_SIZE:
+        pages = 1
+        while len(rows) == PAGE_SIZE and pages < MAX_PAGES:
             rows = await self.next_page()
             if not rows:
                 break
             all_rows.extend(rows)
+            pages += 1
         return all_rows
 
 
@@ -281,7 +343,7 @@ async def search_all_concurrent(
         artist: str = "",
         title: str = "",
         isrc: str = "",
-        concurrency: int = 8,
+        concurrency: int = DEFAULT_CONCURRENCY,
 ) -> PplRows:
     """
     Fetch every page of one search using several independent sessions in
@@ -298,43 +360,47 @@ async def search_all_concurrent(
     forced page-0 search (the initial search POST always returns page 0,
     regardless of what you actually want -- there's no way to make the
     first request return a different offset). For `concurrency` workers
-    that's `concurrency - 1` wasted "page 0" fetches. Worth it as long as
-    the number of pages saved by parallelism outweighs that overhead --
-    true for anything more than a couple of pages, and increasingly so
-    the more pages there are.
+    that's `concurrency - 1` wasted "page 0" fetches.
 
-    Be mindful this multiplies session/request volume against the server;
-    keep `concurrency` modest (single digits to low tens) rather than
-    trying to open one session per page.
+    Be mindful this multiplies session/request volume against the server
+    and the CPU load on this (small) machine; keep `concurrency` low.
+
+    The search is capped at MAX_PAGES pages in total.
     """
+    concurrency = max(1, min(concurrency, MAX_PAGES))
     stop_event = asyncio.Event()
     results: dict[int, PplRows] = {}
 
     async def worker(worker_id: int) -> None:
-        async with PPLRepertoireClient() as client:
-            page0 = await client.search(artist=artist, title=title, isrc=isrc)
-            if worker_id == 0:
-                results[0] = page0
-            if len(page0) < PAGE_SIZE:
-                stop_event.set()
-                return
-
-            offset_index = worker_id
-            if offset_index == 0:
-                offset_index += concurrency
-
-            while not stop_event.is_set():
-                start = offset_index * PAGE_SIZE
-                end = start + PAGE_SIZE - 1
-                page = await client.get_page(start, end)
-                if not page:
+        try:
+            async with PPLRepertoireClient() as client:
+                page0 = await client.search(artist=artist, title=title, isrc=isrc)
+                if worker_id == 0:
+                    results[0] = page0
+                if len(page0) < PAGE_SIZE:
                     stop_event.set()
-                    break
-                results[offset_index] = page
-                if len(page) < PAGE_SIZE:
-                    stop_event.set()
-                    break
-                offset_index += concurrency
+                    return
+
+                offset_index = worker_id
+                if offset_index == 0:
+                    offset_index += concurrency
+
+                while not stop_event.is_set() and offset_index < MAX_PAGES:
+                    start = offset_index * PAGE_SIZE
+                    end = start + PAGE_SIZE - 1
+                    page = await client.get_page(start, end)
+                    if not page:
+                        stop_event.set()
+                        break
+                    results[offset_index] = page
+                    if len(page) < PAGE_SIZE:
+                        stop_event.set()
+                        break
+                    offset_index += concurrency
+        except BaseException:
+            # Tell the other workers to wind down instead of carrying on for nothing.
+            stop_event.set()
+            raise
 
     await asyncio.gather(*(worker(i) for i in range(concurrency)))
 
@@ -365,7 +431,7 @@ class PPLRepertoireSearch(AuctionExtractorAsync):
     artist: str = ""
     title: str = ""
     isrc: str = ""
-    concurrency: int = 8
+    concurrency: int = DEFAULT_CONCURRENCY
 
     @property
     def search_link(self) -> str:
@@ -376,9 +442,11 @@ class PPLRepertoireSearch(AuctionExtractorAsync):
         return "PPL Repertoire Search"
 
     async def get_auctions(self) -> List[Auction]:
-        rows = await search_all_concurrent(
-            artist=self.artist, title=self.title, isrc=self.isrc, concurrency=self.concurrency
-        )
+        # Timeout wraps the lock too, so a queued request can't wait forever behind a slow one.
+        async with asyncio.timeout(TOTAL_TIMEOUT), _ppl_lock:
+            rows = await search_all_concurrent(
+                artist=self.artist, title=self.title, isrc=self.isrc, concurrency=self.concurrency
+            )
 
         auctions = []
 
