@@ -39,7 +39,6 @@ async def block_heavy(route):
     """
     rtype = route.request.resource_type
     if rtype in BLOCKED_TYPES:
-        logger.debug("blocked %s %s", rtype, route.request.url[:80])
         await route.abort()
     else:
         await route.continue_()
