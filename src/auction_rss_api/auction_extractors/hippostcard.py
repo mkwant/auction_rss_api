@@ -57,6 +57,9 @@ class HipPostcard(AuctionExtractorAsync):
     async def get_auctions(self) -> List[Auction]:
         page: Page = await self.browser.new_page()
 
+        # Opt out of image blocking
+        await page.route("**/*", lambda route: route.continue_())
+
         try:
             await page.goto(
                 url=self.search_link,
@@ -70,9 +73,6 @@ class HipPostcard(AuctionExtractorAsync):
                 selector="a.r-gallery-tile",
                 timeout=45_000,
             )
-
-            # Opt out of image blocking
-            await page.route("**/*", lambda route: route.continue_())
 
             html = await page.content()
 
