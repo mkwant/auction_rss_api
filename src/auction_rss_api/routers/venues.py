@@ -8,6 +8,7 @@ from auction_rss_api.auction_extractors.effenaar import Effenaar
 from auction_rss_api.auction_extractors.ekko import Ekko
 from auction_rss_api.auction_extractors.luxorlive import LuxorLive
 from auction_rss_api.auction_extractors.melkweg import Melkweg
+from auction_rss_api.auction_extractors.paard import Paard
 from auction_rss_api.auction_extractors.paradiso import Paradiso
 from auction_rss_api.auction_extractors.patronaat import Patronaat
 from auction_rss_api.auction_extractors.tilburg013 import Tilburg013
@@ -20,7 +21,7 @@ from auction_rss_api.routers.logger import LoggedRoute
 router = APIRouter(
     route_class=LoggedRoute,
     default_response_class=RSSResponse,
-    tags=['Concert venues']
+    tags=['Concert venues'],
 )
 
 
@@ -69,6 +70,12 @@ def luxorlive_rss() -> RSSResponse:
 @router.get(path='/melkweg')
 def melkweg_rss() -> RSSResponse:
     site = Melkweg()
+    return site.search()
+
+
+@router.get(path='/paard')
+def paard_rss() -> RSSResponse:
+    site = Paard()
     return site.search()
 
 
