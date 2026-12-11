@@ -1,5 +1,6 @@
 import datetime
 import hashlib
+import html
 import json
 from typing import List
 
@@ -8,6 +9,12 @@ from bs4 import BeautifulSoup
 
 from auction_rss_api.models.auction import Auction
 from auction_rss_api.models.auctionextractor import AuctionExtractor
+
+
+def unescape(s: str) -> str:
+    while (decoded := html.unescape(s)) != s:
+        s = decoded
+    return s
 
 
 class Paard(AuctionExtractor):
@@ -39,7 +46,7 @@ class Paard(AuctionExtractor):
             _title = event.select_one("div.titles>h2.big").text.strip()
 
             _date = datetime.datetime.fromisoformat(data["startDate"])
-            _location = data["location"]["name"]
+            _location = unescape(data["location"]["name"])
             if _location:
                 title = f"{_date:%a %Y-%m-%d} [{_location}]: {_title}"
             else:
