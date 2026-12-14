@@ -81,6 +81,7 @@ class Ebay(AuctionExtractor):
         api_endpoint = 'https://api.ebay.com/buy/browse/v1/item_summary/search'
 
         r = httpx2.get(url=api_endpoint, headers=headers, params=params)
+        r.raise_for_status()
 
         for item in r.json()['itemSummaries']:
             auction_id = item['itemId'].split('|')[1]
