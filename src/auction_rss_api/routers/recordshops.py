@@ -77,6 +77,7 @@ from auction_rss_api.auction_extractors.tokyomusicjapan import TokyoMusicJapan
 from auction_rss_api.auction_extractors.tracks import Tracks
 from auction_rss_api.auction_extractors.vandabowie import VandaBowie
 from auction_rss_api.auction_extractors.vandacollection import VandaCollection
+from auction_rss_api.auction_extractors.vandadundee import VandaDundee
 from auction_rss_api.auction_extractors.variaworld import Variaworld
 from auction_rss_api.auction_extractors.vinylalert import VinylAlert
 from auction_rss_api.auction_extractors.vinyleers import Vinyleers
@@ -490,9 +491,9 @@ def rockwell_rss(collection: str) -> RSSResponse:
 
 @router.get(path="/roughtrade")
 def roughtrade_rss(
-        search_term: str | None = None,
-        available_only: bool = False,
-        exclusives_only: bool = False,
+    search_term: str | None = None,
+    available_only: bool = False,
+    exclusives_only: bool = False,
 ) -> RSSResponse:
     site = RoughTrade(search_term=search_term, available_only=available_only, exclusives_only=exclusives_only)
     return site.search()
@@ -549,6 +550,12 @@ def vandabowie_rss() -> RSSResponse:
 @router.get(path="/vandacollection")
 def vandacollection_rss(category: str = "THES394093") -> RSSResponse:
     site = VandaCollection(search_term=category)
+    return site.search()
+
+
+@router.get(path="/vandadundee")
+def vandadundee_rss(search_term: str) -> RSSResponse:
+    site = VandaDundee(search_term=search_term)
     return site.search()
 
 
