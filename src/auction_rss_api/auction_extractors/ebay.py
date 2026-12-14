@@ -93,8 +93,8 @@ class Ebay(AuctionExtractor):
                 image_link = ''
             start_date = datetime.fromisoformat(item['itemCreationDate'][:-1]).replace(
                 tzinfo=pytz.timezone('UTC')).astimezone(pytz.timezone('Europe/Amsterdam'))
-            seller = f"{item['seller']['username']} ({item['seller']['feedbackScore']} / " \
-                     f"{item['seller']['feedbackPercentage']}%)"
+            seller = f"{item['seller'].get('username', 'Unknown')} ({item['seller'].get('feedbackScore', 0)} / " \
+                     f"{item['seller'].get('feedbackPercentage', 0)}%)"
 
             short_desc = item.get('shortDescription', '').strip()
             description = ''
