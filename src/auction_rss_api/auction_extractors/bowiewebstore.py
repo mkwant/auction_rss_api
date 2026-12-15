@@ -1,7 +1,7 @@
 import hashlib
 from typing import List
 
-import httpx2
+import curl_cffi
 from bs4 import BeautifulSoup
 
 from auction_rss_api.models.auction import Auction
@@ -18,7 +18,7 @@ class BowieWebStore(AuctionExtractor):
         return 'BowieWebStore'
 
     def get_auctions(self) -> List[Auction]:
-        r = httpx2.get(self.search_link)
+        r = curl_cffi.get(url=self.search_link, impersonate='chrome')
         r.raise_for_status()
 
         soup = BeautifulSoup(markup=r.text, features='html.parser')
