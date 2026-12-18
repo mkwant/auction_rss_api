@@ -19,8 +19,8 @@ class LastDodo(AuctionExtractor):
 
     def get_auctions(self) -> List[Auction]:
         auctions = []
-        response = httpx2.get(url=self.search_link)
-        soup = BeautifulSoup(response.text, features='html.parser')
+        response = httpx2.get(url=self.search_link, timeout=10.0)
+        soup = BeautifulSoup(markup=response.text, features='html.parser')
 
         items = soup.select('div.card-item')
         for item in items:
