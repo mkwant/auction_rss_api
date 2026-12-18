@@ -31,7 +31,11 @@ class Patronaat(AuctionExtractor):
             title = f"{_event_date:%a %Y-%m-%d}: {_event_name}"
             link = str(event.select_one('a')['href'])
             image_link = str(event.select_one('img')['src'])
-            description = event.select_one('div.event-program__subtitle').text.strip()
+
+            try:
+                description = event.select_one('div.event-program__subtitle').text.strip()
+            except AttributeError:
+                description = ""
             unique_id = hashlib.md5(link.encode('utf-8')).hexdigest()
 
             auctions.append(
