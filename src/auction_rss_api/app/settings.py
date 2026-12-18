@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     MS_TRANSLATE_API_LOCATION: str
     TRANSLATE_CACHE_DIR: Path = Path('/.translation_cache')
     LOG_LOCATION: Path = Path('/logs/auction_rss_api.log')
-    CAMOUFOX_PROFILE_DIR: Path = Path("/app/profile")
+    CAMOUCAT_PROFILE_DIR: Path = Path("/app/profile")
     LOG_LEVEL: Literal['NOTSET', 'DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'] = 'INFO'
 
     class Config:

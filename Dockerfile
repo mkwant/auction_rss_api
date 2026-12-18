@@ -19,10 +19,10 @@ COPY requirements.txt requirements.txt
 RUN uv venv .venv \
     && uv pip install --python .venv/bin/python -r requirements.txt
 
-# Download the Camoufox (Firefox) browser for the build's architecture.
-# Depends only on camoufox already being installed above — also stable.
+# Download the Camoucat (Firefox) browser for the build's architecture.
+# Depends only on camoucat already being installed above — also stable.
 # Build this image for the same arch it will run on (linux/arm64 for the Pi).
-RUN .venv/bin/python -m camoufox fetch
+RUN .venv/bin/python -m camoucat fetch
 
 # These DO change every release, but installing your own package on top
 # of an already-populated venv is fast — no network calls needed

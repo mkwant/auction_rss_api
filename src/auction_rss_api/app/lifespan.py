@@ -4,26 +4,26 @@ import sys
 from contextlib import asynccontextmanager
 
 import httpx2
-from camoufox import DefaultAddons
-from camoufox.async_api import AsyncCamoufox
+from camoucat import DefaultAddons
+from camoucat.async_api import AsyncCamoucat  # noqa
 from fastapi import FastAPI
 
 from auction_rss_api.app.settings import settings
 
 logger = logging.getLogger(__name__)
 
-PROFILE_DIR = settings.CAMOUFOX_PROFILE_DIR
+PROFILE_DIR = settings.CAMOUCAT_PROFILE_DIR
 
 # "virtual" = headful Firefox on an in-memory Xvfb display (needs xvfb in the image).
-# Set CAMOUFOX_MODE=headless to test plain headless on the Pi.
+# Set CAMOUCAT_MODE=headless to test plain headless on the Pi.
 _MODES = {"virtual": "virtual", "headless": True}
-CAMOUFOX_MODE = _MODES.get(os.getenv("CAMOUFOX_MODE", "headless"), "headless")
+CAMOUCAT_MODE = _MODES.get(os.getenv("CAMOUCAT_MODE", "headless"), "headless")
 BLOCKED_TYPES = {"image", "font", "media"}
 
 
 def host_os() -> str:
     """Fingerprint OS that matches the machine we're actually running on."""
-    if override := os.getenv("CAMOUFOX_OS"):
+    if override := os.getenv("CAMOUCAT_OS"):
         return override
     if sys.platform == "darwin":
         return "macos"
@@ -53,15 +53,16 @@ async def lifespan(app: FastAPI):
     )
 
     try:
-        async with AsyncCamoufox(
-                headless=CAMOUFOX_MODE,
-                os=host_os(),
-                persistent_context=True,
-                user_data_dir=str(PROFILE_DIR),  # keeps cf_clearance between restarts
-                humanize=True,
-                locale="en-US",
-                exclude_addons=[DefaultAddons.UBO],
-                ignore_https_errors=True,
+        async with AsyncCamoucat(
+            headless=CAMOUCAT_MODE,
+            os=host_os(),
+            persistent_context=True,
+            user_data_dir=str(PROFILE_DIR),
+            humanize=True,
+            locale="en-US",
+            exclude_addons=[DefaultAddons.UBO],
+            ignore_https_errors=True,
+            i_know_what_im_doing=True,
         ) as context:
             # With persistent_context=True this is a BrowserContext;
             # context.new_page() works like the old browser attribute did.

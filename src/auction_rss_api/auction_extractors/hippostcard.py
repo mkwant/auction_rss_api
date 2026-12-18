@@ -13,7 +13,7 @@ BASE_URL = "https://www.hippostcard.com"
 # tile is scrolled into view), but the Nuxt SSR state already holds every listing
 # with its `images` array.
 #
-# Camoufox runs page.evaluate() in an isolated world, where the page's own globals
+# Camoucat runs page.evaluate() in an isolated world, where the page's own globals
 # (window.__NUXT__) are invisible. The "mw:" prefix evaluates in the main world.
 _JS_COLLECT_IMAGES = """mw:(() => {
   const out = {};

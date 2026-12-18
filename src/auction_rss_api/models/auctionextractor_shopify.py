@@ -225,7 +225,7 @@ class ShopifySearchExtractor(ShopifySearchMixin, AuctionExtractor, ABC):
 
 
 class ShopifySearchBrowserExtractor(ShopifySearchMixin, AuctionExtractorAsync, ABC):
-    """Same as ShopifySearchExtractor, but fetches the page with the Camoufox
+    """Same as ShopifySearchExtractor, but fetches the page with the Camoucat
     browser provided by the lifespan (for sites that block plain HTTP clients).
     """
 

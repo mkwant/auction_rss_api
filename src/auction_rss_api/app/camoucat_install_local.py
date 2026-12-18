@@ -1,6 +1,6 @@
-from camoufox import pkgman
+from camoucat import pkgman
 
-LOCAL_ZIP = r"P:\Downloads\camoufox-158.0.1-beta.41-win.x86_64.zip"  # your manual download
+LOCAL_ZIP = r"P:\Downloads\camoucat-159.0-beta.48-win.x86_64.zip"  # your manual download
 
 
 def _local_download(file, url, *args, **kwargs):
@@ -12,5 +12,5 @@ def _local_download(file, url, *args, **kwargs):
     return file
 
 
-pkgman.CamoufoxFetcher.download_file = staticmethod(_local_download)
-pkgman.CamoufoxFetcher().install()
+pkgman.CamoucatFetcher.download_file = staticmethod(_local_download)
+pkgman.CamoucatFetcher().install()
